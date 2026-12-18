@@ -36,7 +36,7 @@ class HybridBrowser:
         self._launch_browser(fallback=False)
 
     def _launch_browser(self, fallback: bool = False):
-        ""Launches standard or fallback browser with stealth configurations."""
+        """Launches standard or fallback browser with stealth configurations."""
         chrome_args = [
             "--disable-blink-features=AutomationControlled",
             "--disable-infobars",
@@ -87,21 +87,24 @@ class HybridBrowser:
 
         self.page = self.context.new_page()
 
-        # Fingerprint Spoofing / Anti-Webdriver Scripts
+        # Fingerprint Spoofing / Anti-Webdriver Scripts with valid JS comments
         self.page.add_init_script("""
+            // Remove the webdriver property
             Object.defineProperty(navigator, 'webdriver', {
                 get: () => undefined
             });
+            // Mock languages
             Object.defineProperty(navigator, 'languages', {
                 get: () => ['en-US', 'en']
             });
+            // Mock plugins length to resemble standard chrome
             Object.defineProperty(navigator, 'plugins', {
                 get: () => [1, 2, 3, 4, 5]
             });
         """)
 
     def escalate_to_fallback(self):
-        #Swaps active browser session to fallback configurations when flagged.
+        """Swaps active browser session to fallback configurations when flagged."""
         if self.using_fallback:
             return
         try:
@@ -272,7 +275,7 @@ def submit_inquiry_and_confirm(browser: HybridBrowser, lead_data: dict = None) -
         pass
 
     confirmation_keywords = ["thank you", "thanks", "submitted", "success", "received", "confirmed"]
-    body_text = page.inner_text("body").lower() 
+    body_text = page.inner_text("body").lower()
 
     for kw in confirmation_keywords:
         if kw in body_text:
@@ -304,7 +307,12 @@ if __name__ == "__main__":
         
         if args.submit:
             print("Locating an in-stock item and initiating contact...")
-            browser.find_and_click_in_stock_item()
+            has_item = browser.find_and_click_in_stock_item()
+            if has_item:
+                print("Item found and navigated. Filling form field templates...")
+            else:
+                print("No specific item/link identified, attempting form extraction directly on active viewport...")
+            
             result = submit_inquiry_and_confirm(browser)
             print(f"Submission Result: {result}")
             
