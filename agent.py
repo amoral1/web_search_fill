@@ -101,7 +101,7 @@ class HybridBrowser:
         """)
 
     def escalate_to_fallback(self):
-        """Swaps active browser session to fallback configurations when flagged."""
+        #Swaps active browser session to fallback configurations when flagged.
         if self.using_fallback:
             return
         try:
