@@ -153,7 +153,7 @@ class HybridBrowser:
                     # Avoid landing back on main tools or filters
                     if not any(bad in href.lower() for bad in ["calculator", "finance", "pre-approved"]):
                         inventory_dirs.append(href)
-            
+
             if inventory_dirs:
                 target_dir = inventory_dirs[0]
                 print(f"Navigating to inventory directory: {target_dir}")
@@ -254,6 +254,26 @@ def submit_inquiry_and_confirm(browser: HybridBrowser, lead_data: dict = None) -
         if type_attr in ["hidden", "submit", "button"]:
             continue
 
+        # Auto-detect and check terms/consent checkboxes
+        if type_attr == "checkbox":
+            consent_keywords = ["agree", "consent", "terms", "privacy", "disclaimer", "opt-in", "receive", "subscribe", "sms", "contact"]
+            combined_label = (name_attr + " " + id_attr + " " + placeholder_attr).lower()
+            try:
+                if id_attr:
+                    label_element = page.query_selector(f"label[for='{id_attr}']")
+                    if label_element:
+                        combined_label += " " + label_element.inner_text().lower()
+            except Exception:
+                pass
+            
+            if any(kw in combined_label for kw in consent_keywords):
+                try:
+                    if not inp.is_checked():
+                        inp.check(timeout=2000)
+                except Exception:
+                    pass
+            continue
+
         matched = False
         for field, keywords in fields_mapping.items():
             if any(keyword in name_attr or keyword in id_attr or keyword in placeholder_attr for keyword in keywords):
@@ -319,13 +339,13 @@ if __name__ == "__main__":
 
     print(f"Initializing Hybrid Browser to load: {args.url}")
     browser = HybridBrowser()
-    
+
     try:
         markdown_content = read_webpage_via_browser(browser, args.url)
         print("--- Extracted Content (First 1000 chars) ---")
         print(markdown_content[:1000])
         print("--------------------------------------------")
-        
+
         if args.submit:
             print("Locating an in-stock item and initiating contact...")
             has_item = browser.find_and_click_in_stock_item()
@@ -333,10 +353,10 @@ if __name__ == "__main__":
                 print("Item found and navigated. Filling form field templates...")
             else:
                 print("No specific item/link identified, attempting form extraction directly on active viewport...")
-            
+
             result = submit_inquiry_and_confirm(browser)
             print(f"Submission Result: {result}")
-            
+
     finally:
         browser.close()
         print("Browser session ended.")
