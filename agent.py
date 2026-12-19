@@ -1,13 +1,10 @@
 import re
-import sys
 import random
 import argparse
 from urllib.parse import urljoin
 from bs4 import BeautifulSoup
 from markdownify import markdownify as md
 from playwright.sync_api import sync_playwright
-
-url = "https://www.cardealership.com"
 
 BLOCK_SIGNATURES = [
     "just a moment...",
@@ -129,17 +126,6 @@ class HybridBrowser:
 
         return self.page.title()
 
-    # def find_and_click_in_stock_item(self) -> bool:
-    #     html = self.page.content()
-    #     soup = BeautifulSoup(html, "html.parser")
-
-    #     inventory_links = []
-    #     for link in soup.find_all("a"):
-    #         text = link.get_text().lower()
-    #         href = link.get("href", "")
-    #         if href and any(keyword in text for keyword in ["stock", "view", "detail", "item", "product", "inventory"]):
-    #             if not any(out_keyword in text for out_keyword in ["out of stock", "sold out", "unavailable"]):
-    #                 inventory_links.append((link, href))
     def find_and_click_in_stock_item(self, prefer_new: bool = True) -> bool:
         """Clicks the newest vehicle listing (prefers NEW; else highest model year)."""
         soup = BeautifulSoup(self.page.content(), "html.parser")
