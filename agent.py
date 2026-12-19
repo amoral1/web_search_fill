@@ -142,7 +142,21 @@ class HybridBrowser:
                     inventory_links.append((link, href))
 
         if inventory_links:
-            target_href = inventory_links[0][1]
+            #target_href = inventory_links[0][1]
+            new_links = [
+                (l, h) for l, h in inventory_links
+                if re.search(r"\bnew\b|/new[-_/]|new-inventory", l.get_text().lower() + " " + h.lower())
+                and not re.search(r"\bused\b|pre-?owned|certified", l.get_text().lower() + " " + h.lower())
+            ]
+            candidates = new_links or inventory_links
+
+            # Otherwise/also: pick the link whose text has the newest model year
+            def newest_year(item):
+                years = re.findall(r"\b(20[0-3]\d)\b", item[0].get_text())
+                return max(map(int, years)) if years else 0
+
+            target_href = max(candidates, key=newest_year)[1]
+            
             try:
                 self.page.locator(f'a[href="{target_href}"]').first.click(timeout=10000)
                 self.page.wait_for_load_state("domcontentloaded")
