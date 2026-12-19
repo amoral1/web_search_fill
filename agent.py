@@ -129,17 +129,49 @@ class HybridBrowser:
 
         return self.page.title()
 
-    def find_and_click_in_stock_item(self) -> bool:
-        html = self.page.content()
-        soup = BeautifulSoup(html, "html.parser")
+    # def find_and_click_in_stock_item(self) -> bool:
+    #     html = self.page.content()
+    #     soup = BeautifulSoup(html, "html.parser")
 
-        inventory_links = []
-        for link in soup.find_all("a"):
-            text = link.get_text().lower()
-            href = link.get("href", "")
-            if href and any(keyword in text for keyword in ["stock", "view", "detail", "item", "product", "inventory"]):
-                if not any(out_keyword in text for out_keyword in ["out of stock", "sold out", "unavailable"]):
-                    inventory_links.append((link, href))
+    #     inventory_links = []
+    #     for link in soup.find_all("a"):
+    #         text = link.get_text().lower()
+    #         href = link.get("href", "")
+    #         if href and any(keyword in text for keyword in ["stock", "view", "detail", "item", "product", "inventory"]):
+    #             if not any(out_keyword in text for out_keyword in ["out of stock", "sold out", "unavailable"]):
+    #                 inventory_links.append((link, href))
+    def find_and_click_in_stock_item(self, prefer_new: bool = True) -> bool:
+        """Clicks the newest vehicle listing (prefers NEW; else highest model year)."""
+        soup = BeautifulSoup(self.page.content(), "html.parser")
+
+        listings = []  # (href, is_new, year)
+        for a in soup.find_all("a", href=True):
+            href = a["href"]
+            blob = (href + " " + a.get_text(" ") + " " + (a.find("img") or {}).get("alt", "")).lower()
+            # vehicle detail pages: /vdp/..., /inventory/..., /vehicle/...
+            if not re.search(r"/vdp/|/inventory/|/vehicle", href.lower()):
+                continue
+            if re.search(r"sold|unavailable|out of stock", blob):
+                continue
+            years = [int(y) for y in re.findall(r"(20[0-3]\d)", blob)]
+            is_new = bool(re.search(r"(^|[-/ _])new([-/ _]|$)", blob)) and not re.search(r"used|pre-?owned|certified", blob)
+            listings.append((href, is_new, max(years) if years else 0))
+
+        if not listings:
+            return False
+
+        pool = [l for l in listings if l[1]] if prefer_new else []
+        pool = pool or listings                      # no "new" cars -> use all
+        target_href = max(pool, key=lambda l: l[2])[0]  # newest model year; ties = first on page
+
+        print(f"Opening: {target_href}  (new-only pool: {bool(prefer_new and any(l[1] for l in listings))})")
+        absolute = urljoin(self.page.url, target_href)
+        try:
+            self.page.locator(f'a[href="{target_href}"]').first.click(timeout=10000)
+            self.page.wait_for_load_state("domcontentloaded")
+        except Exception:
+            self.goto(absolute)
+        return True
 
         if inventory_links:
             #target_href = inventory_links[0][1]
