@@ -134,7 +134,6 @@ class HybridBrowser:
         for a in soup.find_all("a", href=True):
             href = a["href"]
             blob = (href + " " + a.get_text(" ") + " " + (a.find("img") or {}).get("alt", "")).lower()
-            # vehicle detail pages: /vdp/..., /inventory/..., /vehicle/...
             if not re.search(r"/vdp/|/inventory/|/vehicle", href.lower()):
                 continue
             if re.search(r"sold|unavailable|out of stock", blob):
@@ -143,7 +142,38 @@ class HybridBrowser:
             is_new = bool(re.search(r"(^|[-/ _])new([-/ _]|$)", blob)) and not re.search(r"used|pre-?owned|certified", blob)
             listings.append((href, is_new, max(years) if years else 0))
 
+        # If no listings are on the page, try to navigate to the Inventory page first!
         if not listings:
+            print("No listings found on current page. Scanning for inventory directory link...")
+            inventory_dirs = []
+            for a in soup.find_all("a", href=True):
+                href = a["href"]
+                text = a.get_text(" ").lower()
+                if any(k in href.lower() or k in text for k in ["/new-inventory", "/inventory", "/all-inventory"]):
+                    # Avoid landing back on main tools or filters
+                    if not any(bad in href.lower() for bad in ["calculator", "finance", "pre-approved"]):
+                        inventory_dirs.append(href)
+            
+            if inventory_dirs:
+                target_dir = inventory_dirs[0]
+                print(f"Navigating to inventory directory: {target_dir}")
+                self.goto(urljoin(self.page.url, target_dir))
+                self.page.wait_for_load_state("domcontentloaded")
+                # Re-scan the fresh page contents
+                soup = BeautifulSoup(self.page.content(), "html.parser")
+                for a in soup.find_all("a", href=True):
+                    href = a["href"]
+                    blob = (href + " " + a.get_text(" ") + " " + (a.find("img") or {}).get("alt", "")).lower()
+                    if not re.search(r"/vdp/|/inventory/|/vehicle", href.lower()):
+                        continue
+                    if re.search(r"sold|unavailable|out of stock", blob):
+                        continue
+                    years = [int(y) for y in re.findall(r"(20[0-3]\d)", blob)]
+                    is_new = bool(re.search(r"(^|[-/ _])new([-/ _]|$)", blob)) and not re.search(r"used|pre-?owned|certified", blob)
+                    listings.append((href, is_new, max(years) if years else 0))
+
+        if not listings:
+            print("Failed to find any vehicle detail page listings.")
             return False
 
         pool = [l for l in listings if l[1]] if prefer_new else []
