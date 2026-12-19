@@ -173,47 +173,6 @@ class HybridBrowser:
             self.goto(absolute)
         return True
 
-        if inventory_links:
-            #target_href = inventory_links[0][1]
-            new_links = [
-                (l, h) for l, h in inventory_links
-                if re.search(r"\bnew\b|/new[-_/]|new-inventory", l.get_text().lower() + " " + h.lower())
-                and not re.search(r"\bused\b|pre-?owned|certified", l.get_text().lower() + " " + h.lower())
-            ]
-            candidates = new_links or inventory_links
-
-            # Otherwise/also: pick the link whose text has the newest model year
-            def newest_year(item):
-                years = re.findall(r"\b(20[0-3]\d)\b", item[0].get_text())
-                return max(map(int, years)) if years else 0
-
-            target_href = max(candidates, key=newest_year)[1]
-            
-            try:
-                self.page.locator(f'a[href="{target_href}"]').first.click(timeout=10000)
-                self.page.wait_for_load_state("domcontentloaded")
-                return True
-            except Exception:
-                if target_href.startswith("http"):
-                    self.goto(target_href)
-                else:
-                    absolute_url = urljoin(self.page.url, target_href)
-                    self.goto(absolute_url)
-                return True
-
-        try:
-            elements = self.page.query_selector_all("a, button, div.product-item")
-            for element in elements:
-                text = (element.inner_text() or "").lower()
-                if "in stock" in text or "add to cart" in text or "view details" in text:
-                    element.click()
-                    self.page.wait_for_load_state("domcontentloaded")
-                    return True
-        except Exception:
-            pass
-
-        return False
-
     def close(self):
         try:
             self.browser.close()
