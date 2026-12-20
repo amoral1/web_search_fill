@@ -246,6 +246,12 @@ def submit_inquiry_and_confirm(browser: HybridBrowser, lead_data: dict = None) -
 
     inputs = page.query_selector_all("input, textarea")
     for inp in inputs:
+        try:
+            if not inp.is_visible() or not inp.is_enabled():
+                continue
+        except Exception:
+            continue
+
         name_attr = (inp.get_attribute("name") or "").lower()
         id_attr = (inp.get_attribute("id") or "").lower()
         placeholder_attr = (inp.get_attribute("placeholder") or "").lower()
@@ -265,7 +271,7 @@ def submit_inquiry_and_confirm(browser: HybridBrowser, lead_data: dict = None) -
                         combined_label += " " + label_element.inner_text().lower()
             except Exception:
                 pass
-            
+
             if any(kw in combined_label for kw in consent_keywords):
                 try:
                     if not inp.is_checked():
@@ -279,8 +285,11 @@ def submit_inquiry_and_confirm(browser: HybridBrowser, lead_data: dict = None) -
             if any(keyword in name_attr or keyword in id_attr or keyword in placeholder_attr for keyword in keywords):
                 value_to_fill = lead_data.get(field, "")
                 if value_to_fill:
-                    inp.fill(value_to_fill)
-                    matched = True
+                    try:
+                        inp.fill(value_to_fill, timeout=3000)
+                        matched = True
+                    except Exception:
+                        pass
                     break
 
     submit_selectors = [
@@ -297,7 +306,7 @@ def submit_inquiry_and_confirm(browser: HybridBrowser, lead_data: dict = None) -
         try:
             btn = page.locator(selector).first
             if btn.is_visible():
-                btn.click()
+                btn.click(timeout=3000)
                 submitted = True
                 break
         except Exception:
