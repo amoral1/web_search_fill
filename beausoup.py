@@ -129,7 +129,6 @@ class HybridBrowser:
                 const imgAlt = Array.from(a.querySelectorAll('img')).map(img => img.getAttribute('alt') || '').join(' ');
                 const blob = (href + ' ' + text + ' ' + imgAlt).toLowerCase();
 
-                // Match standard dynamic structures /vdp/, /inventory/, /vehicle/ OR typical direct dealer.com listing paths like /new/, /used/, /certified/, /detail/
                 if (/\\/vdp\\/|\\/inventory\\/|\\/vehicle|\\/new\\/|\\/used\\/|\\/certified\\/|\\/detail/i.test(href)) {
                     if (!/sold|unavailable|out of stock|\\/index\\.htm/i.test(blob) && !href.endsWith('index.htm') && !href.endsWith('index.html')) {
                         const matches = blob.match(/(20[0-3]\\d)/g);
