@@ -131,7 +131,7 @@ class HybridBrowser:
 
                 // Match standard dynamic structures /vdp/, /inventory/, /vehicle/ OR typical direct dealer.com listing paths like /new/, /used/, /certified/, /detail/
                 if (/\\/vdp\\/|\\/inventory\\/|\\/vehicle|\\/new\\/|\\/used\\/|\\/certified\\/|\\/detail/i.test(href)) {
-                    if (!/sold|unavailable|out of stock|\\/index\\.htm/i.test(blob) && !href.endsWith('index.htm')) {
+                    if (!/sold|unavailable|out of stock|\\/index\\.htm/i.test(blob) && !href.endsWith('index.htm') && !href.endsWith('index.html')) {
                         const matches = blob.match(/(20[0-3]\\d)/g);
                         const year = matches ? Math.max(...matches.map(Number)) : 0;
                         const isNew = /(^|[-/ _])new([-/ _]|$)/.test(blob) && !/used|pre-?owned|certified/.test(blob);
