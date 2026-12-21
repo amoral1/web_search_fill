@@ -2,12 +2,12 @@
 
 In a Codespace terminal, from this folder:
 
-    ` 
+     
     bash setup.sh 
 
     source .venv/bin/activate
 
-    python agent.py --url "https://some-dealershiporwebsite.com" --submit `
+    python agent.py --url "https://some-dealershiporwebsite.com" --submit 
 
 
     (Fill in the url quotes "" with website.)
