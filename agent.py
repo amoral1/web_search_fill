@@ -13,7 +13,7 @@ BLOCK_SIGNATURES = [
     "verify you are human",
 ]
 
-def is_blocked(page) -> bool:
+def is_blocked(page) -> bool: 
     try:
         title = page.title().lower()
         content = page.inner_text("body")[:500].lower()
@@ -91,7 +91,7 @@ class HybridBrowser:
             });
         """)
 
-    def escalate_to_fallback(self):
+    def escalate_to_fallback(self): 
         if self.using_fallback:
             return
         try:
@@ -117,24 +117,24 @@ class HybridBrowser:
         return self.page.title()
 
     def find_listings_via_javascript(self) -> list:
-        """Evaluates client-side JavaScript inside the page context to locate all vehicle links.
-        This works even on highly dynamic React/Angular/Vue sites by querying the live DOM state."""
+        """Evaluates client-side JavaScript inside the page context to locate all vehicle links. 
+        Broadened to include Dealer.com subdirectory patterns (/new/, /used/, /certified/, /detail/)."""
         js_extractor = """() => {
             const links = Array.from(document.querySelectorAll('a[href]'));
             const extracted = [];
-            
+
             links.forEach(a => {
-                const href = a.getAttribute('href');
+                const href = a.getAttribute('href') || '';
                 const text = a.textContent || '';
                 const imgAlt = Array.from(a.querySelectorAll('img')).map(img => img.getAttribute('alt') || '').join(' ');
                 const blob = (href + ' ' + text + ' ' + imgAlt).toLowerCase();
-                
-                if (/\\/vdp\\/|\\/inventory\\/|\\/vehicle/i.test(href)) {
-                    if (!/sold|unavailable|out of stock/i.test(blob)) {
+
+                if (/\\/vdp\\/|\\/inventory\\/|\\/vehicle|\\/new\\/|\\/used\\/|\\/certified\\/|\\/detail/i.test(href)) {
+                    if (!/sold|unavailable|out of stock|\\/index\\.htm/i.test(blob) && !href.endsWith('index.htm') && !href.endsWith('index.html')) {
                         const matches = blob.match(/(20[0-3]\\d)/g);
                         const year = matches ? Math.max(...matches.map(Number)) : 0;
                         const isNew = /(^|[-/ _])new([-/ _]|$)/.test(blob) && !/used|pre-?owned|certified/.test(blob);
-                        
+
                         extracted.push({
                             href: href,
                             is_new: isNew,
@@ -152,15 +152,15 @@ class HybridBrowser:
             return []
 
     def find_and_click_in_stock_item(self, prefer_new: bool = True) -> bool:
-        # Step 1: Attempt static parsing
+        # Step 1: Attempt static parsing (incorporating broadened Dealer.com subdirectory paths)
         soup = BeautifulSoup(self.page.content(), "html.parser")
         listings = []
         for a in soup.find_all("a", href=True):
             href = a["href"]
             blob = (href + " " + a.get_text(" ") + " " + (a.find("img") or {}).get("alt", "")).lower()
-            if not re.search(r"/vdp/|/inventory/|/vehicle", href.lower()):
+            if not re.search(r"/vdp/|/inventory/|/vehicle|/new/|/used/|/certified/|/detail", href.lower()):
                 continue
-            if re.search(r"sold|unavailable|out of stock", blob):
+            if re.search(r"sold|unavailable|out of stock|/index\.htm", blob):
                 continue
             years = [int(y) for y in re.findall(r"(20[0-3]\d)", blob)]
             is_new = bool(re.search(r"(^|[-/ _])new([-/ _]|$)", blob)) and not re.search(r"used|pre-?owned|certified", blob)
@@ -178,7 +178,7 @@ class HybridBrowser:
             for a in soup.find_all("a", href=True):
                 href = a["href"]
                 text = a.get_text(" ").lower()
-                if any(k in href.lower() or k in text for k in ["/new-inventory", "/inventory", "/all-inventory"]):
+                if any(k in href.lower() or k in text for k in ["/new-inventory", "/inventory", "/all-inventory", "/used-inventory"]):
                     if not any(bad in href.lower() for bad in ["calculator", "finance", "pre-approved"]):
                         inventory_dirs.append(href)
 
@@ -187,7 +187,7 @@ class HybridBrowser:
                 print(f"Navigating to inventory directory: {target_dir}")
                 self.goto(urljoin(self.page.url, target_dir))
                 self.page.wait_for_load_state("domcontentloaded")
-                
+
                 # Use JS extraction directly on loaded inventory directory page
                 listings = self.find_listings_via_javascript()
 
@@ -195,11 +195,14 @@ class HybridBrowser:
             print("Failed to find any vehicle detail page listings.")
             return False
 
-        pool = [l for l in listings if l["is_new"]] if prefer_new else []
-        pool = pool or listings
-        target_href = max(pool, key=lambda l: l["year"])["href"]
-
-        print(f"Opening: {target_href} (new-only pool: {bool(prefer_new and any(l['is_new'] for l in listings))})")
+        pool = [l for l in listings if l["is_new"]]
+        if prefer_new and pool:
+            target_item = max(pool, key=lambda l: l["year"])
+        else:
+            target_item = max(listings, key=lambda l: l["year"])
+            
+        target_href = target_item["href"]
+        print(f"Opening: {target_href} (new-only pool: {bool(prefer_new and pool)})")
         absolute = urljoin(self.page.url, target_href)
         try:
             self.page.locator(f'a[href="{target_href}"]').first.click(timeout=10000)
@@ -247,7 +250,7 @@ def submit_inquiry_and_confirm(browser: HybridBrowser, lead_data: dict = None) -
         }
 
     page = browser.page
-    if not lead_data.get("zip_code"):
+    if not lead_data.get("zip_code"): 
         detected_zip = _extract_zip_code_from_page(page)
         if detected_zip:
             lead_data["zip_code"] = detected_zip
