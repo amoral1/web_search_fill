@@ -23,17 +23,12 @@ def is_blocked(page) -> bool:
 
 class HybridBrowser:
     def __init__(self, proxy: dict = None):
-        """
-        Initializes the HybridBrowser with advanced stealth options.
-        :param proxy: Optional dictionary for proxy settings (e.g., {'server': 'http://username:password@ip:port'})
-        """
         self.pw = sync_playwright().start()
         self.proxy = proxy
         self.using_fallback = False
         self._launch_browser(fallback=False)
 
     def _launch_browser(self, fallback: bool = False):
-        """Launches standard or fallback browser with stealth configurations."""
         chrome_args = [
             "--disable-blink-features=AutomationControlled",
             "--disable-infobars",
@@ -84,24 +79,19 @@ class HybridBrowser:
 
         self.page = self.context.new_page()
 
-        # Fingerprint Spoofing / Anti-Webdriver Scripts with valid JS comments
         self.page.add_init_script("""
-            // Remove the webdriver property
             Object.defineProperty(navigator, 'webdriver', {
                 get: () => undefined
             });
-            // Mock languages
             Object.defineProperty(navigator, 'languages', {
                 get: () => ['en-US', 'en']
             });
-            // Mock plugins length to resemble standard chrome
             Object.defineProperty(navigator, 'plugins', {
                 get: () => [1, 2, 3, 4, 5]
             });
         """)
 
     def escalate_to_fallback(self):
-        """Swaps active browser session to fallback configurations when flagged."""
         if self.using_fallback:
             return
         try:
@@ -126,11 +116,45 @@ class HybridBrowser:
 
         return self.page.title()
 
-    def find_and_click_in_stock_item(self, prefer_new: bool = True) -> bool:
-        """Clicks the newest vehicle listing (prefers NEW; else highest model year)."""
-        soup = BeautifulSoup(self.page.content(), "html.parser")
+    def find_listings_via_javascript(self) -> list:
+        """Evaluates client-side JavaScript inside the page context to locate all vehicle links.
+        This works even on highly dynamic React/Angular/Vue sites by querying the live DOM state."""
+        js_extractor = """() => {
+            const links = Array.from(document.querySelectorAll('a[href]'));
+            const extracted = [];
+            
+            links.forEach(a => {
+                const href = a.getAttribute('href');
+                const text = a.textContent || '';
+                const imgAlt = Array.from(a.querySelectorAll('img')).map(img => img.getAttribute('alt') || '').join(' ');
+                const blob = (href + ' ' + text + ' ' + imgAlt).toLowerCase();
+                
+                if (/\\/vdp\\/|\\/inventory\\/|\\/vehicle/i.test(href)) {
+                    if (!/sold|unavailable|out of stock/i.test(blob)) {
+                        const matches = blob.match(/(20[0-3]\\d)/g);
+                        const year = matches ? Math.max(...matches.map(Number)) : 0;
+                        const isNew = /(^|[-/ _])new([-/ _]|$)/.test(blob) && !/used|pre-?owned|certified/.test(blob);
+                        
+                        extracted.push({
+                            href: href,
+                            is_new: isNew,
+                            year: year
+                        });
+                    }
+                }
+            });
+            return extracted;
+        }"""
+        try:
+            return self.page.evaluate(js_extractor)
+        except Exception as e:
+            print(f"JavaScript extraction failed: {e}")
+            return []
 
-        listings = []  # (href, is_new, year)
+    def find_and_click_in_stock_item(self, prefer_new: bool = True) -> bool:
+        # Step 1: Attempt static parsing
+        soup = BeautifulSoup(self.page.content(), "html.parser")
+        listings = []
         for a in soup.find_all("a", href=True):
             href = a["href"]
             blob = (href + " " + a.get_text(" ") + " " + (a.find("img") or {}).get("alt", "")).lower()
@@ -140,9 +164,14 @@ class HybridBrowser:
                 continue
             years = [int(y) for y in re.findall(r"(20[0-3]\d)", blob)]
             is_new = bool(re.search(r"(^|[-/ _])new([-/ _]|$)", blob)) and not re.search(r"used|pre-?owned|certified", blob)
-            listings.append((href, is_new, max(years) if years else 0))
+            listings.append({"href": href, "is_new": is_new, "year": max(years) if years else 0})
 
-        # If no listings are on the page, try to navigate to the Inventory page first!
+        # Step 2: Fallback to evaluating client-side JavaScript DOM mapping if static parser got nothing
+        if not listings:
+            print("Static parser found no listings. Invoking evaluation of live client-side DOM properties...")
+            listings = self.find_listings_via_javascript()
+
+        # Step 3: Scan directories if still empty
         if not listings:
             print("No listings found on current page. Scanning for inventory directory link...")
             inventory_dirs = []
@@ -150,7 +179,6 @@ class HybridBrowser:
                 href = a["href"]
                 text = a.get_text(" ").lower()
                 if any(k in href.lower() or k in text for k in ["/new-inventory", "/inventory", "/all-inventory"]):
-                    # Avoid landing back on main tools or filters
                     if not any(bad in href.lower() for bad in ["calculator", "finance", "pre-approved"]):
                         inventory_dirs.append(href)
 
@@ -159,28 +187,19 @@ class HybridBrowser:
                 print(f"Navigating to inventory directory: {target_dir}")
                 self.goto(urljoin(self.page.url, target_dir))
                 self.page.wait_for_load_state("domcontentloaded")
-                # Re-scan the fresh page contents
-                soup = BeautifulSoup(self.page.content(), "html.parser")
-                for a in soup.find_all("a", href=True):
-                    href = a["href"]
-                    blob = (href + " " + a.get_text(" ") + " " + (a.find("img") or {}).get("alt", "")).lower()
-                    if not re.search(r"/vdp/|/inventory/|/vehicle", href.lower()):
-                        continue
-                    if re.search(r"sold|unavailable|out of stock", blob):
-                        continue
-                    years = [int(y) for y in re.findall(r"(20[0-3]\d)", blob)]
-                    is_new = bool(re.search(r"(^|[-/ _])new([-/ _]|$)", blob)) and not re.search(r"used|pre-?owned|certified", blob)
-                    listings.append((href, is_new, max(years) if years else 0))
+                
+                # Use JS extraction directly on loaded inventory directory page
+                listings = self.find_listings_via_javascript()
 
         if not listings:
             print("Failed to find any vehicle detail page listings.")
             return False
 
-        pool = [l for l in listings if l[1]] if prefer_new else []
-        pool = pool or listings                      # no "new" cars -> use all
-        target_href = max(pool, key=lambda l: l[2])[0]  # newest model year; ties = first on page
+        pool = [l for l in listings if l["is_new"]] if prefer_new else []
+        pool = pool or listings
+        target_href = max(pool, key=lambda l: l["year"])["href"]
 
-        print(f"Opening: {target_href}  (new-only pool: {bool(prefer_new and any(l[1] for l in listings))})")
+        print(f"Opening: {target_href} (new-only pool: {bool(prefer_new and any(l['is_new'] for l in listings))})")
         absolute = urljoin(self.page.url, target_href)
         try:
             self.page.locator(f'a[href="{target_href}"]').first.click(timeout=10000)
@@ -196,7 +215,6 @@ class HybridBrowser:
             pass
         self.pw.stop()
 
-
 def read_webpage_via_browser(browser: HybridBrowser, url: str) -> str:
     browser.goto(url)
     html = browser.page.content()
@@ -204,7 +222,6 @@ def read_webpage_via_browser(browser: HybridBrowser, url: str) -> str:
     for tag in soup(["script", "style", "nav", "footer", "header", "aside"]):
         tag.decompose()
     return md(str(soup), heading_style="ATX").strip()
-
 
 def _extract_zip_code_from_page(page) -> str:
     try:
@@ -218,7 +235,6 @@ def _extract_zip_code_from_page(page) -> str:
     except Exception:
         pass
     return ""
-
 
 def submit_inquiry_and_confirm(browser: HybridBrowser, lead_data: dict = None) -> str:
     if lead_data is None:
@@ -260,7 +276,6 @@ def submit_inquiry_and_confirm(browser: HybridBrowser, lead_data: dict = None) -
         if type_attr in ["hidden", "submit", "button"]:
             continue
 
-        # Auto-detect and check terms/consent checkboxes
         if type_attr == "checkbox":
             consent_keywords = ["agree", "consent", "terms", "privacy", "disclaimer", "opt-in", "receive", "subscribe", "sms", "contact"]
             combined_label = (name_attr + " " + id_attr + " " + placeholder_attr).lower()
@@ -338,7 +353,6 @@ def submit_inquiry_and_confirm(browser: HybridBrowser, lead_data: dict = None) -
             return f"Confirmation keyword found! : '{kw}'. Sent."
 
     return "Inquiry submitted, without any confirmation keywords."
-
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description="Stealth Scraper and Form Submitter")
