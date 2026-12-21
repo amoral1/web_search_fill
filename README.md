@@ -3,10 +3,13 @@
 In a Codespace terminal, from this folder:
 
    ` bash setup.sh `
+
    ` source .venv/bin/activate `
+
     ` python agent.py --url "https://some-dealershiporwebsite.com" --submit `
 
-    (Fill in the url quotes with the website.)
+
+    (Fill in the url quotes "" with website.)
 
 ### Overview
 You will see markdown/plain-text stripped receipts as headers and blurbs found on the web page browsing and URL artifacts of images on a site. Finally, you will receive a confirmation of  whether there was a confirmation keyword found in response to the submission such as "accepted, confirmed, received, etc.", or in the case of no keyword found, you will get the note about that. The submission reconciles the zipcode by searching the page body text for standard US postal patterns.  
